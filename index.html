@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Танковые бои (БЕТА)</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;user-select:none}
+  body{background:#111417;color:#fff;font-family:'Segoe UI',sans-serif;overflow:hidden}
+  canvas{display:block;cursor:crosshair}
+  .ov{position:fixed;inset:0;background:radial-gradient(circle,rgba(25,30,36,.88),rgba(10,12,15,.96));display:flex;flex-direction:column;justify-content:center;align-items:center;z-index:10;overflow-y:auto;padding:30px 10px}
+  .hid{display:none!important}
+  h1{font-size:38px;margin-bottom:10px;color:#f5b041;letter-spacing:2px}
+  #m0 h1{font-size:56px;animation:pop 1.2s ease-out}
+  @keyframes pop{0%{opacity:0;transform:scale(.6)}100%{opacity:1;transform:scale(1)}}
+  .sub{color:#bdc3c7;margin-bottom:18px;text-align:center;max-width:560px;line-height:1.5}
+  #ctrlbtn{margin-bottom:10px;padding:7px 20px;font-size:14px;font-weight:bold;border-radius:8px;border:2px solid #34495e;background:#1f242b;color:#f5b041;cursor:pointer;transition:.2s}
+  #ctrlbtn:hover{border-color:#f5b041}
+  #ctrlbtn::after{content:' ▼'}
+  #ctrlbtn.open::after{content:' ▲'}
+  #ctrl{max-width:560px;margin-bottom:16px;padding:10px 16px;border:1px solid #2c333b;border-radius:8px;background:rgba(20,24,29,.7);color:#bdc3c7;text-align:center;line-height:1.5}
+  .modes{display:flex;gap:12px;margin-bottom:20px}
+  .mbtn{padding:10px 26px;font-size:16px;font-weight:bold;border-radius:8px;border:2px solid #34495e;background:#1f242b;color:#bdc3c7;cursor:pointer;transition:.2s}
+  .mbtn.act{border-color:#f5b041;background:rgba(245,176,65,.2);color:#f5b041}
+  .cards{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+  .col{width:160px;display:flex;flex-direction:column}
+  .card{background:linear-gradient(145deg,#232931,#181c22);border:2px solid #34495e;border-radius:12px;padding:10px 12px;width:160px;cursor:pointer;text-align:center;position:relative;transition:border-color .15s;flex:1}
+  .card:hover{border-color:#f5b041}
+  .card h2{font-size:16px;margin-bottom:2px}
+  .stats{display:none;margin-top:6px}
+  .card:hover .stats{display:block}
+  .stats table{width:100%;border-collapse:collapse;font-size:10px;color:#d5d8dc}
+  .stats td{padding:1.5px 3px;border-bottom:1px solid #2c333b;text-align:left}
+  .stats td:last-child{text-align:right;font-weight:bold;color:#f0e6c8}
+  .stats tr:last-child td{border-bottom:none}
+  .stats .sp{color:#85c1e9;font-size:9.5px;padding-top:4px}
+  .pros{margin-top:5px;font-size:10.5px;color:#f5b041;cursor:pointer;text-align:center;padding:4px 0}
+  .pros:hover{text-decoration:underline}
+  .pros::after{content:' ▼'}
+  .col.open .pros::after{content:' ▲'}
+  .pnl{display:none;margin-top:3px;background:linear-gradient(145deg,#232931,#181c22);border:1px solid #2c333b;border-radius:8px;padding:6px 8px;font-size:10px;color:#d5d8dc;text-align:left;line-height:1.45}
+  .pnl b{color:#7dbb7d;font-weight:bold}.pnl i{color:#e88a8a;font-style:normal;font-weight:bold}
+  .col.open .pnl{display:block}
+  .btn{padding:12px 32px;font-size:18px;font-weight:bold;border:none;border-radius:8px;background:#f5b041;color:#14171a;cursor:pointer}
+  #hud{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);display:flex;gap:12px;background:rgba(15,18,22,.88);padding:10px 18px;border-radius:10px;border:1px solid #455a64;align-items:center;pointer-events:none;z-index:11}
+  .slot{padding:6px 12px;border-radius:6px;border:2px solid #444;font-size:12px;text-align:center}
+  .slot.act{border-color:#f5b041;background:rgba(245,176,65,.18)}
+  .bar-w{width:140px;height:16px;background:#263238;border-radius:8px;overflow:hidden;position:relative}
+  .bar{height:100%;background:#2ecc71;width:100%}
+  .bar-t{position:absolute;inset:0;font-size:11px;line-height:15px;text-align:center;font-weight:bold}
+  #sb{position:fixed;left:16px;bottom:16px;z-index:12}
+  #sg{position:fixed;top:70px;left:50%;transform:translateX(-50%);background:rgba(15,18,22,.85);border:1px solid #f5b041;border-radius:8px;padding:6px 16px;font-size:13px;font-weight:bold;color:#f5b041;z-index:11;pointer-events:none}
+  /* АРТА: надпись режима — ниже счёта и ростера, чтобы их не закрывать */
+  #artlbl{position:fixed;top:70px;left:50%;transform:translateX(-50%);padding:6px 22px;border-radius:8px;background:rgba(15,18,22,.88);border:2px solid #f5b041;color:#f5b041;font-weight:bold;font-size:15px;letter-spacing:3px;z-index:11;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<!-- АРТА: надпись режима -->
+<div id="artlbl" class="hid">АРТ ПРИЦЕЛ</div>
+<!-- АРТА: плашка ошибки — покажет строку сбоя прямо на экране -->
+<div id="errlbl" class="hid" style="position:fixed;bottom:70px;left:50%;transform:translateX(-50%);background:#7a1f1f;border:2px solid #e74c3c;color:#fff;padding:8px 16px;border-radius:8px;font-size:13px;z-index:30;max-width:80%"></div>
+<button id="sb" class="btn hid" onclick="forceExit()">В ангар</button>
+<div id="sg" class="hid">НАБЛЮДЕНИЕ — Q предыдущий, E следующий</div>
+<div id="m0" class="ov"><h1>ТАНКОВЫЕ БОИ <span style="font-size:24px;vertical-align:middle;color:#bdc3c7">БЕТА</span></h1></div>
+<div id="m1" class="ov hid">
+  <h1>АНГАР</h1>
+  <button id="ctrlbtn" onclick="toggleCtrl()">Управление и механики</button>
+  <div id="ctrl" class="hid"><b>WASD / Стрелки</b> — ход, <b>Мышь</b> — прицел и огонь. Башня наводится со своей скоростью у каждого класса. Фугас бабахает по площади: прямое попадание — полный урон, взрыв рядом — 70% меньше. Фугас не пробивает броню тяжей (даже по площади). Попадание по танку в зоне базы сбивает захват; выезд из круга сбрасывает его в ноль. Два и более захватчика в круге ускоряют захват вдвое. Убитые танки остаются на поле: их можно толкать (тяжело — скорость падает), и они блокируют снаряды — полноценное укрытие. После гибели — режим наблюдателя: Q/E переключают союзников. <b>САУ:</b> <b>Shift</b> — арт-прицел (камера ползёт за курсором, стрелки — точная доводка), клик — сведение 4 сек, снаряд летит навесом через ящики и обломки, но разбивается о бетон. Прямое попадание по тяжу пробивает броню полностью. Захват базы — 30 сек. Бой — 4 мин.</div>
+  <div class="modes">
+    <button id="md4" class="mbtn act" onclick="setMode(4)">Формат: 4 на 4</button>
+    <button id="md8" class="mbtn" onclick="setMode(8)">Формат: 8 на 8</button>
+  </div>
+  <div class="cards">
+    <div class="col">
+      <div class="card" onclick="go('LT')"><h2 style="color:#5dade2">ЛТ</h2>
+        <div class="stats"><table>
+          <tr><td>Прочность</td><td>100</td></tr>
+          <tr><td>Скорость</td><td>260</td></tr>
+          <tr><td>Урон ББ/Фугас</td><td>30/55</td></tr>
+          <tr><td>КД</td><td>2.2 с</td></tr>
+          <tr><td>Башня</td><td>120°/с</td></tr>
+          <tr><td>Радиус фугаса</td><td>70</td></tr>
+          <tr><td colspan="2" class="sp">Роль: разведчик и окруженец</td></tr>
+        </table></div>
+      </div>
+      <div class="pros" onclick="togglePro(event,this)">Преимущества и недостатки</div>
+      <div class="pnl">
+        <b>+</b> Самый быстрый на поле, шустрая башня<br>
+        <b>+</b> Легко кружит вокруг тяжей, добивает раненых<br>
+        <i>−</i> Всего 100 HP — гибнет от двух фугасов подряд<br>
+        <i>−</i> Слабый разовый урон: «щипать» и убегать
+      </div>
+    </div>
+    <div class="col">
+      <div class="card" onclick="go('ST')"><h2 style="color:#58d68d">СТ</h2>
+        <div class="stats"><table>
+          <tr><td>Прочность</td><td>170</td></tr>
+          <tr><td>Скорость</td><td>185</td></tr>
+          <tr><td>Урон ББ/Фугас</td><td>30/55</td></tr>
+          <tr><td>КД</td><td>2.2 с</td></tr>
+          <tr><td>Башня</td><td>80°/с</td></tr>
+          <tr><td>Радиус фугаса</td><td>70</td></tr>
+          <tr><td colspan="2" class="sp">Роль: универсал, ближний бой</td></tr>
+        </table></div>
+      </div>
+      <div class="pros" onclick="togglePro(event,this)">Преимущества и недостатки</div>
+      <div class="pnl">
+        <b>+</b> Золотая середина: и скорость, и живучесть<br>
+        <b>+</b> Частые выстрелы — стабильный урон в минуту<br>
+        <i>−</i> Нет перевеса: медленнее ЛТ, слабее ТТ<br>
+        <i>−</i> В дуэли с ПТ на дистанции проигрывает разменом
+      </div>
+    </div>
+    <div class="col">
+      <div class="card" onclick="go('TD')"><h2 style="color:#eb984e">ПТ-САУ</h2>
+        <div class="stats"><table>
+          <tr><td>Прочность</td><td>135</td></tr>
+          <tr><td>Скорость</td><td>135</td></tr>
+          <tr><td>Урон ББ/Фугас</td><td>75/115</td></tr>
+          <tr><td>КД</td><td>4.2 с</td></tr>
+          <tr><td>Башня</td><td>70°/с</td></tr>
+          <tr><td>Радиус фугаса</td><td>95</td></tr>
+          <tr><td colspan="2" class="sp">Роль: снайпер, ББ летит x2 быстрее</td></tr>
+        </table></div>
+      </div>
+      <div class="pros" onclick="togglePro(event,this)">Преимущества и недостатки</div>
+      <div class="pnl">
+        <b>+</b> Самый большой урон за выстрел: 75/115<br>
+        <b>+</b> Быстрые ББ и большой бабах — снайп с 950<br>
+        <i>−</i> Медленная башня: обход с фланга фатален<br>
+        <i>−</i> Долгая перезарядка, малый запас HP
+      </div>
+    </div>
+    <div class="col">
+      <div class="card" onclick="go('TT')"><h2 style="color:#f1948a">ТТ</h2>
+        <div class="stats"><table>
+          <tr><td>Прочность</td><td>400</td></tr>
+          <tr><td>Скорость</td><td>110</td></tr>
+          <tr><td>Урон ББ/Фугас</td><td>55/90</td></tr>
+          <tr><td>КД</td><td>5 с</td></tr>
+          <tr><td>Башня</td><td>60°/с</td></tr>
+          <tr><td>Радиус фугаса</td><td>95</td></tr>
+          <tr><td colspan="2" class="sp">Роль: кулак атаки, танкует</td></tr>
+        </table></div>
+      </div>
+      <div class="pros" onclick="togglePro(event,this)">Преимущества и недостатки</div>
+      <div class="pnl">
+        <b>+</b> 400 HP и броня: фугасы дают всего 10%<br>
+        <b>+</b> Держит удар, продавливает направление один<br>
+        <i>−</i> Прямой навес арты пробивает броню: 150<br>
+        <i>−</i> Самый медленный в ход и в башне — объезжается
+      </div>
+    </div>
+    <!-- АРТА: карточка САУ в ангаре -->
+    <div class="col">
+      <div class="card" onclick="go('SP')"><h2 style="color:#af7ac5">САУ</h2>
+        <div class="stats"><table>
+          <tr><td>Прочность</td><td>110</td></tr>
+          <tr><td>Скорость</td><td>105</td></tr>
+          <tr><td>Фугас навесом</td><td>150</td></tr>
+          <tr><td>КД</td><td>10 с</td></tr>
+          <tr><td>Башня</td><td>25°/с</td></tr>
+          <tr><td>Радиус взрыва</td><td>240</td></tr>
+          <tr><td colspan="2" class="sp">Роль: навесной огонь через укрытия</td></tr>
+        </table></div>
+      </div>
+      <div class="pros" onclick="togglePro(event,this)">Преимущества и недостатки</div>
+      <div class="pnl">
+        <b>+</b> Фугас 150 по площади, радиус 240<br>
+        <b>+</b> Перелетает ящики и обломки, достаёт из укрытий<br>
+        <b>+</b> Прямое попадание — 150 даже по тяжу<br>
+        <i>−</i> КД 10 с — промах замучает ждать<br>
+        <i>−</i> Еле ползает и хрупкая (110 HP)<br>
+        <i>−</i> Круг разброса: сжатие только стоя
+      </div>
+    </div>
+  </div>
+  <!-- ВЫХОД: кнопка закрытия игры из ангара -->
+  <button class="btn" onclick="exitGame()" style="margin-top:18px">Выход из игры</button>
+</div>
+<div id="m2" class="ov hid"><h1 id="et">Победа!</h1><p id="er" class="sub"></p><p id="es" class="sub" style="color:#f5b041;font-weight:bold"></p><button class="btn" onclick="toHangar()">В ангар</button></div>
+<!-- ВЫХОД: экран на случай, если браузер запретил закрыть вкладку -->
+<div id="closedScr" class="ov hid"><h1>Игра закрыта</h1><p class="sub">Вкладку можно закрыть вручную.</p></div>
+<div id="hud" class="hid">
+  <div id="s1" class="slot act"><b>[1] ББ</b><br><span id="d1">Быстрый | 30</span></div>
+  <div id="s2" class="slot"><b>[2] Фугас</b><br><span id="d2">Медленный | 55</span></div>
+  <div class="bar-w"><div id="rb" class="bar"></div><div id="rt" class="bar-t">ГОТОВ</div></div>
+</div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),MW=2400,MH=1600,BR=171,CT=30;
+let st='M',mode=4,pre=10,mt=240,kl=0,lt=0,ks={},ms={x:0,y:0,d:0},tks=[],shs=[],obs=[],bnk=[],pts=[],trks=[],wrecks=[],sco={a:0,e:0},pl=null,bgPat=null,spec=0;
+// АРТА: режим, камера арт-обзора, круги взрывов навеса, константы сведения и разброса
+let art=0,cam={x:0,y:0},boom=[];const AT=4,DMIN=35,DMAX=140;
+const bs={a:{x:260,y:800,p:0,c:'#3498db'},e:{x:2140,y:800,p:0,c:'#e74c3c'}};
+const D=Math.PI/180;
+// АРТА: пределы камеры — раньше Math.min(MW-c.width,...) давал минус на широком окне и прижимал камеру к нулю
+const CMW=()=>Math.max(0,MW-c.width),CMH=()=>Math.max(0,MH-c.height);
+onresize=()=>{c.width=innerWidth;c.height=innerHeight};onresize();
+function setMode(m){mode=m;document.getElementById('md4').classList.toggle('act',m==4);document.getElementById('md8').classList.toggle('act',m==8)}
+function toggleCtrl(){document.getElementById('ctrl').classList.toggle('hid');document.getElementById('ctrlbtn').classList.toggle('open')}
+
+setTimeout(()=>{document.getElementById('m0').classList.add('hid');document.getElementById('m1').classList.remove('hid')},4000);
+
+function mkBg(){
+  let tc=document.createElement('canvas');tc.width=160;tc.height=160;let tx=tc.getContext('2d');
+  tx.fillStyle='#2a3325';tx.fillRect(0,0,160,160);
+  for(let i=0;i<140;i++){tx.fillStyle=i%2?'rgba(255,255,255,.03)':'rgba(0,0,0,.07)';tx.fillRect(Math.random()*160,Math.random()*160,3,3)}
+  bgPat=x.createPattern(tc,'repeat');
+}
+// АРТА: включение/выключение арт-режима + надпись
+function setArt(v){art=v;document.getElementById('artlbl').classList.toggle('hid',!v)}
+onkeydown=e=>{ks[e.code]=1;
+  // АРТА: Shift переключает арт-прицел (нажатие, не удержание)
+  if((e.code=='ShiftLeft'||e.code=='ShiftRight')&&st=='P'&&pl&&pl.al&&pl.cl=='SP'){setArt(!art);e.preventDefault()}
+  if(st=='P'&&pl&&pl.al){
+    // АРТА: у САУ снаряд один — навесной, переключение ББ/Фугас отключено
+    if(pl.cl!='SP'){if(e.code=='Digit1'&&pl.am!='AP')sw('AP');if(e.code=='Digit2'&&pl.am!='HE')sw('HE')}
+    // АРТА: выход из арт-режима по Escape — теперь доступен и у САУ
+    if(art&&e.code=='Escape')setArt(0);
+  }
+  if(st=='S'){if(e.code=='KeyQ')switchSpec(-1);if(e.code=='KeyE')switchSpec(1)}if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault()};
+onkeyup=e=>ks[e.code]=0;
+window.onblur=()=>{ks={};ms.d=0};
+onmousemove=e=>{ms.x=e.clientX;ms.y=e.clientY};onmousedown=e=>{if(!e.button)ms.d=1};onmouseup=e=>{if(!e.button)ms.d=0};
+function sw(t){pl.am=t;pl.rl=pl.rt;document.getElementById('s1').classList.toggle('act',t=='AP');document.getElementById('s2').classList.toggle('act',t=='HE')}
+function mk(ip,tm,cl,px,py,ln=0){
+  // АРТА: класс САУ в конфиге
+  let cfg={LT:{hp:100,sp:260,rt:2.2,ap:30,he:55,tb:120*D,er:70},ST:{hp:170,sp:185,rt:2.2,ap:30,he:55,tb:80*D,er:70},TD:{hp:135,sp:135,rt:4.2,ap:75,he:115,tb:70*D,er:95},TT:{hp:400,sp:110,rt:5,ap:55,he:90,tb:60*D,er:95},SP:{hp:110,sp:105,rt:10,ap:30,he:150,tb:25*D,er:240}}[cl];
+  // АРТА: поля разброса и сведения добавлены всем танкам (использует их только САУ)
+  return{ip,tm,cl,x:px,y:py,r:19,ba:tm=='a'?0:Math.PI,ta:tm=='a'?0:Math.PI,hp:cfg.hp,mh:cfg.hp,sp:cfg.sp,rt:cfg.rt,ap:cfg.ap,he:cfg.he,tb:cfg.tb,er:cfg.er,rl:0,am:'AP',al:1,at:0,tx:px,ty:py,td:0,fl:0,ln,stk:0,lx:px,ly:py,orb:Math.random()<.5?1:-1,disp:DMAX,aim:0,aimX:0,aimY:0};
+}
+function rotTo(t,ang,dt){let df=ang-t.ta;while(df<-Math.PI)df+=6.283;while(df>Math.PI)df-=6.283;let m=t.tb*dt;t.ta+=Math.abs(df)<=m?df:Math.sign(df)*m}
+function go(cl){
+  if(!bgPat)mkBg();
+  document.getElementById('m1').classList.add('hid');document.getElementById('hud').classList.remove('hid');
+  document.getElementById('sb').classList.add('hid');document.getElementById('sg').classList.add('hid');
+  document.getElementById('errlbl').classList.add('hid'); // АРТА: гасим плашку ошибки в новом бою
+  obs=[{x:1160,y:580,w:80,h:160},{x:1160,y:860,w:80,h:160},{x:940,y:760,w:140,h:80},{x:1320,y:760,w:140,h:80},{x:650,y:320,w:160,h:70},{x:650,y:1210,w:160,h:70},{x:1590,y:320,w:160,h:70},{x:1590,y:1210,w:160,h:70},{x:480,y:680,w:50,h:240},{x:1870,y:680,w:50,h:240}];
+  bnk=[{x:800,y:400,w:90,h:70,hp:1,k:'h'},{x:1000,y:1100,w:90,h:70,hp:1,k:'h'},{x:1500,y:380,w:90,h:70,hp:1,k:'h'},{x:1750,y:1150,w:90,h:70,hp:1,k:'h'},{x:450,y:1180,w:90,h:70,hp:1,k:'h'},{x:1900,y:420,w:90,h:70,hp:1,k:'h'},
+       {x:600,y:600,w:12,h:90,hp:1,k:'f'},{x:1700,y:980,w:12,h:90,hp:1,k:'f'},{x:900,y:1300,w:120,h:12,hp:1,k:'f'},{x:1300,y:250,w:120,h:12,hp:1,k:'f'},{x:400,y:500,w:120,h:12,hp:1,k:'f'},{x:1900,y:1050,w:120,h:12,hp:1,k:'f'}];
+  pl=mk(1,'a',cl,180,800,0);trks=[];wrecks=[];boom=[];sco={a:0,e:0};pre=10;mt=240;spec=0;
+  setArt(0); // АРТА: сброс режима при выходе в бой
+  cam.x=Math.max(0,Math.min(CMW(),pl.x-c.width/2));cam.y=Math.max(0,Math.min(CMH(),pl.y-c.height/2)); // АРТА: старт камеры
+  document.getElementById('d1').textContent=pl.cl=='SP'?'Навесной | '+pl.he:(pl.cl=='TT'?'Тяжёлый':'Быстрый')+' | '+pl.ap;
+  document.getElementById('d2').textContent=pl.cl=='SP'?'Навесной | '+pl.he:(pl.cl=='TT'?'Фугас':'Медленный')+' | '+pl.he;
+  // АРТА: у САУ слоты снарядов скрыты — стреляет только навесом
+  document.getElementById('s1').style.display=pl.cl=='SP'?'none':'';
+  document.getElementById('s2').style.display=pl.cl=='SP'?'none':'';
+  // АРТА: играешь за САУ — союзник получает ПТ вместо второй арты
+  let spA=pl.cl=='SP'?'TD':'SP';
+  tks=[pl,mk(0,'a','ST',220,520,-1),mk(0,'a','LT',220,1080,1),mk(0,'a',spA,320,660,0),mk(0,'e','ST',2180,800,0),mk(0,'e','LT',2180,520,-1),mk(0,'e','SP',2080,940,1),mk(0,'e','TT',2060,660,0)];
+  if(mode==8){
+    tks.push(mk(0,'a','LT',160,400,-1),mk(0,'a','ST',160,1200,1),mk(0,'a','TD',320,940,0),mk(0,'a','TT',340,420,-1));
+    tks.push(mk(0,'e','LT',2240,400,-1),mk(0,'e','ST',2240,1200,1),mk(0,'e','TD',2080,660,0),mk(0,'e','TT',2060,1180,1));
+  }
+  st='C';lt=performance.now();requestAnimationFrame(lp);
+}
+function startSpec(){
+  setArt(0); // АРТА: гасим арт-режим при гибели
+  let a=tks.filter(t=>t.tm=='a'&&t.al),e=tks.filter(t=>t.tm=='e'&&t.al);
+  if(!a.length)return end('Поражение!','Ваша команда уничтожена!');
+  if(!e.length)return end('Победа!','Все враги уничтожены!');
+  st='S';spec=tks.indexOf(a[0]);
+  document.getElementById('hud').classList.add('hid');
+  document.getElementById('sb').classList.remove('hid');
+  document.getElementById('sg').classList.remove('hid');
+}
+function switchSpec(d){
+  let a=tks.filter(t=>t.tm=='a'&&t.al);if(a.length<2)return;
+  let i=a.indexOf(tks[spec]);spec=tks.indexOf(a[(i+d+a.length)%a.length]);
+}
+function forceExit(){document.getElementById('sb').classList.add('hid');document.getElementById('sg').classList.add('hid');toHangar()}
+// ВЫХОД: из ангара — закрыть игру; если браузер не дал, показать экран
+function exitGame(){
+  window.close();
+  setTimeout(()=>{
+    if(!window.closed){
+      document.getElementById('closedScr').classList.remove('hid');
+      st='M';
+    }
+  },150);
+}
+function toHangar(){
+  document.getElementById('m2').classList.add('hid');document.getElementById('hud').classList.add('hid');
+  document.getElementById('sb').classList.add('hid');document.getElementById('sg').classList.add('hid');
+  setArt(0); // АРТА: сброс режима в ангаре
+  document.getElementById('errlbl').classList.add('hid'); // АРТА: гасим плашку ошибки
+  document.getElementById('m1').classList.remove('hid');
+  pl=null;st='M';tks=[];shs=[];pts=[];trks=[];wrecks=[];boom=[];kl=0;ms.d=0;ks={};
+}
+function end(t,r){st='O';setArt(0);document.getElementById('hud').classList.add('hid');document.getElementById('sb').classList.add('hid');document.getElementById('sg').classList.add('hid');document.getElementById('et').textContent=t;document.getElementById('er').textContent=r;document.getElementById('es').textContent='Уничтожено врагов: '+kl;document.getElementById('m2').classList.remove('hid')}
+function col(cx,cy,cr,o){let dx=cx-Math.max(o.x,Math.min(cx,o.x+o.w)),dy=cy-Math.max(o.y,Math.min(cy,o.y+o.h));return dx*dx+dy*dy<cr*cr}
+function free(px,py,t){return px>=19&&px<=MW-19&&py>=19&&py<=MH-19&&!obs.some(o=>col(px,py,19,o))&&!bnk.some(o=>o.hp>0&&col(px,py,19,o))&&!wrecks.some(o=>Math.hypot(px-o.x,py-o.y)<o.r+19)&&!tks.some(o=>o!=t&&o.al&&Math.hypot(px-o.x,py-o.y)<38)}
+function wfr(w,px,py){return px>=w.r&&px<=MW-w.r&&py>=w.r&&py<=MH-w.r&&!obs.some(o=>col(px,py,w.r,o))&&!bnk.some(o=>o.hp>0&&col(px,py,w.r,o))&&!tks.some(o=>o.al&&Math.hypot(px-o.x,py-o.y)<o.r+19)&&!wrecks.some(o=>o!=w&&Math.hypot(px-o.x,py-o.y)<o.r+o.r)}
+function brkB(o){o.hp=0;spw(o.x+o.w/2,o.y+o.h/2,'#8d6e4a',20,5)}
+function rstC(t){if(Math.hypot(t.x-bs.a.x,t.y-bs.a.y)<=BR)bs.a.p=0;if(Math.hypot(t.x-bs.e.x,t.y-bs.e.y)<=BR)bs.e.p=0}
+// АРТА: убийство танка — обломок, счёт, наблюдатель
+function killT(t,ow){
+  t.hp=0;t.al=0;
+  wrecks.push({x:t.x,y:t.y,ba:t.ba,cl:t.cl,r:t.cl=='LT'?20:(t.cl=='TT'?26:24)});
+  sco[ow.tm]++;spw(t.x,t.y,'#e67e22',30,6);
+  if(ow.ip)kl++;
+  if(t.ip)startSpec();
+}
+// АРТА: взрыв обычного фугаса по площади — 30% урона вокруг, ТТ гасит на 10%
+function aoe(s,dc){
+  spw(s.x,s.y,'#f39c12',22,6);spw(s.x,s.y,'#e67e22',14,5);
+  for(let t of tks){
+    if(t.al&&t.tm!=s.tm&&t!=dc&&Math.hypot(s.x-t.x,s.y-t.y)<s.er){
+      let d=Math.round(s.dm*.3);
+      t.hp-=(t.cl=='TT'?Math.max(1,Math.round(d*.1)):d);
+      spw(t.x,t.y,'#f39c12',10,4);
+      rstC(t);
+      if(t.hp<=0)killT(t,s.ow);
+    }
+  }
+  for(let o of bnk)if(o.hp>0&&Math.hypot(o.x+o.w/2-s.x,o.y+o.h/2-s.y)<s.er)brkB(o);
+}
+function mv(t,dx,dy,dt){
+  if(!dx&&!dy)return;let l=Math.hypot(dx,dy);dx/=l;dy/=l;let ox=t.x,oy=t.y;
+  let dot=dx*Math.cos(t.ba)+dy*Math.sin(t.ba),sp0=t.sp*dt*(dot<0?.5:1),sp=sp0,mx=0,my=0;
+  if(free(t.x+dx*sp0,t.y+dy*sp0,t)){mx=dx;my=dy}
+  else{
+    let nx=t.x+dx*sp0,ny=t.y+dy*sp0;
+    let solid=obs.some(o=>col(nx,ny,19,o))||tks.some(o=>o!=t&&o.al&&Math.hypot(nx-o.x,ny-o.y)<38)||nx<19||nx>MW-19||ny<19||ny>MH-19;
+    let wr=solid?null:wrecks.find(o=>Math.hypot(nx-o.x,ny-o.y)<o.r+19);
+    if(wr){
+      let wx=wr.x+dx*sp0*.45,wy=wr.y+dy*sp0*.45;
+      if(wfr(wr,wx,wy)){wr.x=wx;wr.y=wy;sp=sp0*.45;mx=dx;my=dy}
+    }
+    if(!mx&&!my){
+      let hit=bnk.find(o=>o.hp>0&&col(nx,ny,19,o));
+      if(hit&&!obs.some(o=>col(nx,ny,19,o))&&!wrecks.some(o=>Math.hypot(nx-o.x,ny-o.y)<o.r+19)&&!tks.some(o=>o!=t&&o.al&&Math.hypot(nx-o.x,ny-o.y)<38)&&nx>=19&&nx<=MW-19&&ny>=19&&ny<=MH-19){brkB(hit);mx=dx;my=dy}
+      else{let a=Math.atan2(dy,dx);for(let off of [.6,-.6,1.15,-1.15,1.57,-1.57]){let sx=Math.cos(a+off),sy=Math.sin(a+off);if(free(t.x+sx*sp0,t.y+sy*sp0,t)){mx=sx;my=sy;sp=sp0;break}}} // АРТА: строка объезда переписана начисто
+    }
+  }
+  if(mx||my){t.x+=mx*sp;t.y+=my*sp;let df=Math.atan2(my,mx)-t.ba;while(df<-Math.PI)df+=6.283;while(df>Math.PI)df-=6.283;t.ba+=df*Math.min(1,dt*8)}
+  // АРТА: разброс растёт от езды
+  if(t.cl=='SP')t.disp=Math.min(DMAX,t.disp+Math.hypot(t.x-ox,t.y-oy)*2.5);
+  t.td+=Math.hypot(t.x-ox,t.y-oy);if(t.td>18){t.td=0;trks.push({x:t.x,y:t.y,a:t.ba,w:t.cl=='LT'?12:(t.cl=='TT'?17:14),lf:7});if(trks.length>280)trks.shift()}
+}
+function fr(t){if(t.rl>0||!t.al)return;t.rl=t.rt;t.fl=.09;let H=t.am=='HE',sp=H?(t.cl=='TT'?300:420):(t.cl=='TD'?1000:780),mx=t.x+Math.cos(t.ta)*36,my=t.y+Math.sin(t.ta)*36;shs.push({x:mx,y:my,vx:Math.cos(t.ta)*sp,vy:Math.sin(t.ta)*sp,tm:t.tm,ow:t,dm:H?t.he:t.ap,H,er:t.er,lf:2.5});spw(mx,my,'#f8c471',7,2)}
+// АРТА: навесной выстрел — случайная точка внутри текущего круга разброса; КД 10 с стартует в момент выстрела
+function frArc(t,tx,ty){
+  if(t.rl>0||!t.al)return;
+  t.rl=t.rt;t.fl=.09;
+  let off=Math.random()*t.disp,ang=Math.random()*6.283;
+  tx+=Math.cos(ang)*off;ty+=Math.sin(ang)*off;
+  let d=Math.hypot(tx-t.x,ty-t.y),ft=Math.max(1.2,Math.min(4,d/450));
+  shs.push({x:t.x,y:t.y,sx:t.x,sy:t.y,tx,ty,arc:1,prog:0,ft,tm:t.tm,ow:t,dm:t.he,H:1,er:t.er,lf:99});
+  spw(t.x+Math.cos(t.ta)*36,t.y+Math.sin(t.ta)*36,'#f8c471',7,2);
+}
+function los(x1,y1,x2,y2){for(let i=1;i<18;i++){let px=x1+(x2-x1)*i/18,py=y1+(y2-y1)*i/18;if(obs.some(o=>px>=o.x&&px<=o.x+o.w&&py>=o.y&&py<=o.y+o.h))return 0;if(bnk.some(o=>o.hp>0&&px>=o.x&&px<=o.x+o.w&&py>=o.y&&py<=o.y+o.h))return 0}return 1}
+// АРТА: линия видимости только по бетону — навес перелетает ящики и обломки
+function losObs(x1,y1,x2,y2){for(let i=1;i<18;i++){let px=x1+(x2-x1)*i/18,py=y1+(y2-y1)*i/18;if(obs.some(o=>px>=o.x&&px<=o.x+o.w&&py>=o.y&&py<=o.y+o.h))return 0}return 1}
+function spw(px,py,cl,n,sz=4){for(let i=0;i<n;i++){let a=Math.random()*6.283,s=30+Math.random()*130;pts.push({x:px,y:py,vx:Math.cos(a)*s,vy:Math.sin(a)*s,lf:.45+Math.random()*.25,ml:.7,c:cl,sz})}}
+
+function up(dt){
+  if(st=='C'){if((pre-=dt)<=0)st='P';return}if(st!='P'&&st!='S')return;
+  if((mt-=dt)<=0)return end('Ничья!','Время боя (4:00) истекло.');
+  if(st=='S'&&!(tks[spec]&&tks[spec].al)){let a=tks.filter(t=>t.tm=='a'&&t.al);if(a.length)spec=tks.indexOf(a[0])}
+  let cm=st=='S'?(tks[spec]||pl):pl;
+  // АРТА: камера — обзор ползёт за курсором, стрелки дают точную доводку; иначе следование за целью
+  if(art&&pl&&pl.al){
+    let tx=Math.max(0,Math.min(CMW(),pl.x-c.width/2+(ms.x-c.width/2)*1.6));
+    let ty=Math.max(0,Math.min(CMH(),pl.y-c.height/2+(ms.y-c.height/2)*1.6));
+    let cs=Math.min(1,dt*7);
+    cam.x+=(tx-cam.x)*cs;cam.y+=(ty-cam.y)*cs;
+    cam.x=Math.max(0,Math.min(CMW(),cam.x+((ks.ArrowRight?1:0)-(ks.ArrowLeft?1:0))*700*dt));
+    cam.y=Math.max(0,Math.min(CMH(),cam.y+((ks.ArrowDown?1:0)-(ks.ArrowUp?1:0))*700*dt));
+  }else{
+    cam.x=Math.max(0,Math.min(CMW(),cm.x-c.width/2));
+    cam.y=Math.max(0,Math.min(CMH(),cm.y-c.height/2));
+  }
+  let cx=cam.x,cy=cam.y;
+  for(let t of tks){
+    if(!t.al)continue;if(t.rl>0)t.rl=Math.max(0,t.rl-dt);if(t.fl>0)t.fl=Math.max(0,t.fl-dt);
+    // АРТА: разброс сжимается стоя
+    if(t.cl=='SP')t.disp=Math.max(DMIN,t.disp-25*dt);
+    if(t.hp<t.mh*.45&&Math.random()<.25)pts.push({x:t.x+(Math.random()-.5)*12,y:t.y+(Math.random()-.5)*12,vx:(Math.random()-.5)*20,vy:-15-Math.random()*20,lf:.7,ml:.7,c:'rgba(60,60,60,.65)',sz:6});
+    if(t.ip){
+      // АРТА: в арт-режиме стрелки рулят камерой, танк едет только на WASD
+      let ix=art?(ks.KeyD?1:0)-(ks.KeyA?1:0):(ks.KeyD||ks.ArrowRight?1:0)-(ks.KeyA||ks.ArrowLeft?1:0);
+      let iy=art?(ks.KeyS?1:0)-(ks.KeyW?1:0):(ks.KeyS||ks.ArrowDown?1:0)-(ks.KeyW||ks.ArrowUp?1:0);
+      mv(t,ix,iy,dt);
+      // АРТА: у САУ — навесное прицеливание в точку курсора
+      if(t.cl=='SP'){
+        t.aimX=ms.x+cx;t.aimY=ms.y+cy;
+        rotTo(t,Math.atan2(t.aimY-t.y,t.aimX-t.x),dt);
+        if(ms.d&&t.rl<=0&&t.aim<=0&&losObs(t.x,t.y,t.aimX,t.aimY))t.aim=AT;
+        if(t.aim>0){t.aim-=dt;if(t.aim<=0)frArc(t,t.aimX,t.aimY)}
+      }else{
+        rotTo(t,Math.atan2(ms.y+cy-t.y,ms.x+cx-t.x),dt);
+        if(ms.d&&t.rl<=0)fr(t);
+      }
+    }
+    else{
+      let nr=null,md=1e9;for(let o of tks)if(o.al&&o.tm!=t.tm){let d=Math.hypot(o.x-t.x,o.y-t.y);if(d<md){md=d;nr=o}}
+      // АРТА: бот-САУ стоит у своей базы, пятится при сближении, навешивает с дистанции
+      if(t.cl=='SP'){
+        let hb=t.tm=='a'?bs.a:bs.e,ha=t.ln*2.1+1,ex,ey;
+        if(nr&&md<420){ex=t.x-(nr.x-t.x);ey=t.y-(nr.y-t.y)}
+        else{ex=hb.x+Math.cos(ha)*150;ey=hb.y+Math.sin(ha)*150}
+        if(Math.hypot(ex-t.x,ey-t.y)>25)mv(t,ex-t.x,ey-t.y,dt);
+        if(t.aim>0){
+          t.aim-=dt;rotTo(t,Math.atan2(t.aimY-t.y,t.aimX-t.x),dt);
+          if(t.aim<=0)frArc(t,t.aimX,t.aimY);
+        }else if(nr)rotTo(t,Math.atan2(nr.y-t.y,nr.x-t.x),dt);
+        if(nr&&md<1900&&t.rl<=0&&t.aim<=0&&losObs(t.x,t.y,nr.x,nr.y)){t.aim=AT;t.aimX=nr.x;t.aimY=nr.y;t.disp=Math.max(t.disp,70)}
+      }else{
+        if(nr)rotTo(t,Math.atan2(nr.y-t.y,nr.x-t.x),dt);
+        if((t.at-=dt)<=0){
+          if(Math.hypot(t.x-t.lx,t.y-t.ly)<25)t.stk++;else t.stk=0;t.lx=t.x;t.ly=t.y;t.at=.8+Math.random()*.5;
+          let eb=t.tm=='a'?bs.e:bs.a,ob=t.tm=='a'?bs.a:bs.e;
+          if(t.stk>=3){t.tx=Math.max(120,Math.min(MW-120,t.x+(Math.random()-.5)*900));t.ty=Math.max(120,Math.min(MH-120,t.y+(Math.random()-.5)*900));t.stk=0}
+          else if(ob.p>2){t.tx=ob.x;t.ty=ob.y}
+          else if(!nr||md>1300){t.tx=eb.x;t.ty=800+t.ln*480}
+        }
+        let mx=0,my=0;
+        if(nr&&md<1300){
+          let ux=(nr.x-t.x)/md,uy=(nr.y-t.y)/md;
+          if(t.cl=='TD'){
+            if(md<500){mx=-ux;my=-uy}
+            else if(md>900){mx=ux;my=uy}
+            else{mx=-uy*.5*t.orb;my=ux*.5*t.orb}
+          }else if(t.cl=='TT'){
+            if(md>320){mx=ux;my=uy}else if(md<170){mx=-ux;my=-uy}
+          }else if(t.cl=='ST'){
+            if(md>350){mx=ux;my=uy}else if(md<170){mx=-ux;my=-uy}
+            else{mx=-uy*.7*t.orb+ux*.3;my=ux*.7*t.orb+uy*.3}
+          }else{
+            if(md>420){mx=ux;my=uy}
+            else{mx=-uy*t.orb*.9+ux*.3;my=ux*t.orb*.9+uy*.3}
+          }
+        }else if(Math.hypot(t.tx-t.x,t.ty-t.y)>25){mx=t.tx-t.x;my=t.ty-t.y}
+        for(let o of tks)if(o!=t&&o.al){let d=Math.hypot(o.x-t.x,o.y-t.y);if(d>0&&d<110){mx+=(t.x-o.x)/d*(110-d)/110;my+=(t.y-o.y)/d*(110-d)/110}}
+        if(Math.abs(mx)>.02||Math.abs(my)>.02)mv(t,mx,my,dt);
+        if(nr&&md<(t.cl=='TD'?950:(t.cl=='TT'?800:750))&&t.rl<=0&&los(t.x,t.y,nr.x,nr.y))fr(t);
+      }
+    }
+  }
+  for(let w of wrecks)if(Math.random()<.06)pts.push({x:w.x+(Math.random()-.5)*18,y:w.y+(Math.random()-.5)*18,vx:(Math.random()-.5)*15,vy:-10-Math.random()*15,lf:.9,ml:.9,c:'rgba(60,60,60,.4)',sz:8});
+  if(pl.al&&st=='P'){let b=document.getElementById('rb'),tx=document.getElementById('rt');b.style.width=((pl.rt-pl.rl)/pl.rt*100)+'%';b.style.background=pl.rl>0?'#e67e22':'#2ecc71';tx.textContent=pl.rl>0?pl.rl.toFixed(1)+' с':'ГОТОВ'}
+  for(let i=shs.length-1;i>=0;i--){
+    let s=shs[i];
+    // АРТА: навесной снаряд летит по дуге — игнорирует ящики и обломки, разбивается о бетон
+    if(s.arc){
+      s.prog+=dt/s.ft;let p=Math.min(1,s.prog);
+      s.x=s.sx+(s.tx-s.sx)*p;s.y=s.sy+(s.ty-s.sy)*p;
+      if(obs.some(o=>s.x>=o.x&&s.x<=o.x+o.w&&s.y>=o.y&&s.y<=o.y+o.h)){spw(s.x,s.y,'#bdc3c7',10,3);shs.splice(i,1);continue}
+      if(p>=1){
+        // АРТА: урон по зонам — прямое 150 всем (броню тяжа пробивает), рядом 90 (ТТ 27), край 20 (ТТ 6); сброс захвата только при прямом
+        for(let t of tks)if(t.al&&t.tm!=s.tm){
+          let d=Math.hypot(s.x-t.x,s.y-t.y),dm;
+          if(d<24)dm=s.dm;
+          else if(t.cl=='TT')dm=Math.max(6,Math.round(27-21*(d-10)/(s.er-10)));
+          else dm=Math.max(20,Math.round(90-70*(d-10)/(s.er-10)));
+          t.hp-=dm;spw(t.x,t.y,'#f39c12',8,3);
+          if(d<24)rstC(t);
+          if(t.hp<=0)killT(t,s.ow);
+        }
+        for(let o of bnk)if(o.hp>0&&Math.hypot(o.x+o.w/2-s.x,o.y+o.h/2-s.y)<s.er)brkB(o);
+        spw(s.x,s.y,'#f39c12',22,6);spw(s.x,s.y,'#e67e22',14,5);
+        // АРТА: красный круг взрыва на весь радиус поражения
+        boom.push({x:s.x,y:s.y,r:20,er:s.er,lf:.45,ml:.45});
+        shs.splice(i,1);
+      }
+      continue;
+    }
+    s.x+=s.vx*dt;s.y+=s.vy*dt;s.lf-=dt;
+    if(s.lf<=0||s.x<0||s.x>MW||s.y<0||s.y>MH||obs.some(o=>s.x>=o.x&&s.x<=o.x+o.w&&s.y>=o.y&&s.y<=o.y+o.h)){
+      if(s.H)aoe(s,null);else spw(s.x,s.y,'#bdc3c7',8,3);
+      shs.splice(i,1);continue;
+    }
+    let bh=bnk.find(o=>o.hp>0&&s.x>=o.x&&s.x<=o.x+o.w&&s.y>=o.y&&s.y<=o.y+o.h);
+    if(bh){
+      if(s.H)aoe(s,null);else brkB(bh);
+      shs.splice(i,1);continue;
+    }
+    let wr=wrecks.find(o=>Math.hypot(s.x-o.x,s.y-o.y)<o.r);
+    if(wr){
+      if(s.H)aoe(s,null);else spw(s.x,s.y,'#bdc3c7',8,3);
+      shs.splice(i,1);continue;
+    }
+    let ht=null;
+    for(let t of tks)if(t.al&&t.tm!=s.tm&&Math.hypot(s.x-t.x,s.y-t.y)<24){ht=t;break}
+    if(ht){
+      if(s.H){
+        ht.hp-=(ht.cl=='TT'?Math.max(1,Math.round(s.dm*.1)):s.dm);
+        spw(s.x,s.y,'#f39c12',14,4);
+        rstC(ht);
+        if(ht.hp<=0)killT(ht,s.ow);
+        aoe(s,ht);
+      }else{
+        ht.hp-=s.dm;spw(s.x,s.y,'#e74c3c',14,4);
+        rstC(ht);
+        if(ht.hp<=0)killT(ht,s.ow);
+      }
+      shs.splice(i,1);
+    }
+  }
+  for(let i=pts.length-1;i>=0;i--){let p=pts[i];p.x+=p.vx*dt;p.y+=p.vy*dt;if((p.lf-=dt)<=0)pts.splice(i,1)}
+  // АРТА: круг взрыва растёт до полного радиуса и тает
+  for(let i=boom.length-1;i>=0;i--){let b=boom[i];b.r+=(b.er-b.r)*Math.min(1,dt*9);if((b.lf-=dt)<=0)boom.splice(i,1)}
+  for(let i=trks.length-1;i>=0;i--)if((trks[i].lf-=dt)<=0)trks.splice(i,1);
+  for(let [b,atk] of [[bs.e,'a'],[bs.a,'e']]){
+    let a=0,d=0;
+    for(let t of tks)if(t.al&&Math.hypot(t.x-b.x,t.y-b.y)<=BR)t.tm==atk?a++:d++;
+    if(a>0&&!d)b.p=Math.min(CT,b.p+dt*(a>1?2:1));else b.p=0;
+  }
+  if(bs.e.p>=CT)return end('Победа!','Вражеская база захвачена!');if(bs.a.p>=CT)return end('Поражение!','Враг захватил вашу базу!');
+  if(!tks.some(t=>t.tm=='e'&&t.al))end('Победа!','Все враги уничтожены!');else if(!tks.some(t=>t.tm=='a'&&t.al))end('Поражение!','Ваша команда уничтожена!');
+}
+function drWreck(w){
+  let ww=w.cl=='LT'?36:(w.cl=='TT'?52:(w.cl=='TD'||w.cl=='SP'?46:44)),hh=w.cl=='LT'?26:(w.cl=='TT'?40:(w.cl=='TD'||w.cl=='SP'?34:32));
+  x.save();x.translate(w.x,w.y);x.rotate(w.ba);
+  x.fillStyle='rgba(0,0,0,.35)';x.fillRect(-ww/2+5,-hh/2+6,ww+4,hh+6);
+  x.fillStyle='#0f1113';x.fillRect(-ww/2-2,-hh/2-4,ww+4,6);x.fillRect(-ww/2-2,hh/2-2,ww+4,6);
+  x.fillStyle='#26292c';x.fillRect(-ww/2,-hh/2,ww,hh);x.strokeStyle='#0a0c0d';x.lineWidth=2;x.strokeRect(-ww/2,-hh/2,ww,hh);
+  x.fillStyle='#1a1c1e';x.fillRect(-6,-7,12,14);
+  x.restore();
+}
+function drBnk(o){
+  if(o.hp>0){
+    if(o.k=='h'){
+      x.fillStyle='rgba(0,0,0,.45)';x.fillRect(o.x+6,o.y+7,o.w,o.h);
+      x.fillStyle='#6b4a2d';x.fillRect(o.x,o.y,o.w,o.h);
+      x.fillStyle='#523821';x.fillRect(o.x,o.y,o.w,12);
+      x.fillStyle='#3a2a18';x.fillRect(o.x+o.w/2-9,o.y+o.h/2-7,18,14);
+      x.strokeStyle='#241a10';x.lineWidth=2;x.strokeRect(o.x,o.y,o.w,o.h);
+    }else{
+      x.fillStyle='#8a6d3b';x.fillRect(o.x,o.y,o.w,o.h);
+      x.strokeStyle='#4a3a1e';x.lineWidth=1;
+      if(o.w>o.h)for(let p=o.x+8;p<o.x+o.w-4;p+=12)x.strokeRect(p,o.y+1,2,o.h-2);
+      else for(let p=o.y+8;p<o.y+o.h-4;p+=12)x.strokeRect(o.x+1,p,o.w-2,2);
+    }
+  }else{
+    if(o.k=='h'){
+      x.fillStyle='rgba(90,70,50,.55)';x.beginPath();x.arc(o.x+o.w/2,o.y+o.h/2,o.w/2.6,0,6.283);x.fill();
+      x.fillStyle='rgba(60,48,34,.6)';x.beginPath();x.arc(o.x+o.w/3,o.y+o.h/1.6,8,0,6.283);x.fill();x.beginPath();x.arc(o.x+o.w*2/3,o.y+o.h/1.7,7,0,6.283);x.fill();
+    }else{
+      x.fillStyle='rgba(120,100,60,.5)';
+      if(o.w>o.h)x.fillRect(o.x,o.y+o.h/2-2,o.w,4);else x.fillRect(o.x+o.w/2-2,o.y,4,o.h);
+    }
+  }
+}
+function drCls(cl,px,py,alive,tm,me){
+  let cc=alive?(tm=='a'?'#3498db':'#e74c3c'):'#1e2124';
+  x.save();x.translate(px,py);x.fillStyle=cc;x.strokeStyle=cc;x.lineWidth=2;
+  if(cl=='LT'){x.save();x.rotate(Math.PI/4);x.fillRect(-5,-5,10,10);x.restore()}
+  else if(cl=='ST'){x.fillRect(-8,-5,16,3.5);x.fillRect(-8,1.5,16,3.5)}
+  else if(cl=='TT'){x.fillRect(-8,-7,16,3.5);x.fillRect(-8,-1.75,16,3.5);x.fillRect(-8,3.5,16,3.5)}
+  else if(cl=='SP'){x.beginPath();x.arc(0,0,7,0,6.283);x.fill();x.lineWidth=1;x.beginPath();x.arc(0,0,3,0,6.283);x.strokeStyle='#111417';x.stroke()} // АРТА: значок САУ — круг
+  else{x.beginPath();x.moveTo(0,8);x.lineTo(8,-7);x.lineTo(-8,-7);x.closePath();x.fill()}
+  if(me){x.strokeStyle='#f5b041';x.lineWidth=1.5;x.strokeRect(-11,-11,22,22)}
+  x.restore();
+}
+function drRoster(){
+  let cw=c.width/2,ord={LT:0,ST:1,TD:2,TT:3,SP:4}; // АРТА: САУ в ростере
+  for(let [tm,side] of [['a',-1],['e',1]]){
+    let list=tks.filter(t=>t.tm==tm).sort((a,b)=>ord[a.cl]-ord[b.cl]);
+    let pw=list.length*36+46;
+    let px=side<0?cw-140-pw:cw+140,py=16;
+    x.fillStyle='rgba(15,18,22,.85)';x.fillRect(px,py,pw,34);
+    x.strokeStyle=tm=='a'?'#2c5f8a':'#7a2a22';x.lineWidth=1.5;x.strokeRect(px,py,pw,34);
+    list.forEach((t,i)=>drCls(t.cl,px+18+i*36,py+17,t.al,tm,t.ip));
+    let alv=list.filter(t=>t.al).length;
+    x.fillStyle=alv?'#fff':'#555';x.font='bold 13px sans-serif';x.textAlign='center';
+    x.fillText(alv+'/'+list.length,px+list.length*36+24,py+22);
+  }
+}
+function drTank(t){
+  let isTD=t.cl=='TD',isTT=t.cl=='TT',isSP=t.cl=='SP',w=t.cl=='LT'?36:(isTT?52:(isTD||isSP?46:44)),h=t.cl=='LT'?26:(isTT?40:(isTD||isSP?34:32));x.save();x.translate(t.x,t.y);
+  x.save();x.translate(5,6);x.rotate(t.ba);x.fillStyle='rgba(0,0,0,.42)';x.fillRect(-w/2-2,-h/2-3,w+4,h+6);x.restore();
+  x.save();x.rotate(t.ba);x.fillStyle='#171a1d';x.fillRect(-w/2-2,-h/2-4,w+4,6);x.fillRect(-w/2-2,h-2,w+4,6);
+  let g=x.createLinearGradient(0,-h/2,0,h/2);g.addColorStop(0,t.ip?'#f8c471':(t.tm=='a'?'#5dade2':'#ec7063'));g.addColorStop(1,t.ip?'#b9770e':(t.tm=='a'?'#1b4f72':'#78281f'));
+  x.fillStyle=g;x.fillRect(-w/2,-h/2,w,h);x.strokeStyle='#111';x.lineWidth=2;x.strokeRect(-w/2,-h/2,w,h);x.restore();
+  x.save();x.rotate(t.ta);let gl=isTD?42:(isTT?38:(isSP?46:34)); // АРТА: длинный ствол САУ
+  x.fillStyle='#2c3e50';x.fillRect(0,isTD?-4.5:(isTT?-4.5:-3.5),gl,isTD?9:(isTT?9:7));x.strokeStyle='#111';x.lineWidth=1.5;x.strokeRect(0,isTD?-4.5:(isTT?-4.5:-3.5),gl,isTD?9:(isTT?9:7));
+  x.fillStyle='#1c2833';x.fillRect(gl-4,-5,7,10);
+  if(t.fl>0){x.beginPath();x.arc(gl+6,0,isTD?13:(isTT?12:10),0,6.283);x.fillStyle='rgba(241,196,15,.85)';x.fill()}
+  x.fillStyle=t.ip?'#f5b041':(t.tm=='a'?'#3498db':'#e74c3c');
+  if(isTD||isSP){x.fillRect(-13,-11,24,22);x.strokeRect(-13,-11,24,22)}else{x.beginPath();x.arc(0,0,isTT?13:(t.cl=='LT'?10:12),0,6.283);x.fill();x.stroke()}
+  x.restore();
+  let lbl=t.ip?'ВЫ':(isTD?'ПТ':(isTT?'ТТ':(isSP?'САУ':t.cl))); // АРТА: метка САУ
+  x.fillStyle='rgba(0,0,0,.7)';x.fillRect(-21,-33,42,7);x.fillStyle=t.tm=='a'?'#2ecc71':'#e74c3c';x.fillRect(-20,-32,40*(t.hp/t.mh),5);
+  x.fillStyle='#fff';x.font='bold 10px sans-serif';x.textAlign='center';x.fillText(lbl+' ('+t.hp+')',0,-37);x.restore();
+}
+function drReticle(cx,cy){
+  let ax=pl.x+Math.cos(pl.ta)*320,ay=pl.y+Math.sin(pl.ta)*320;
+  let sx=ax-cx,sy=ay-cy;
+  let df=Math.abs((ms.y+cy-pl.y)*Math.cos(pl.ta)-(ms.x+cx-pl.x)*Math.sin(pl.ta));
+  let onT=df<30;
+  if(onT&&!ms.d)return;
+  x.save();x.strokeStyle=onT?'rgba(245,176,65,.95)':'rgba(245,176,65,.55)';x.lineWidth=2;
+  x.beginPath();x.arc(sx,sy,13,0,6.283);x.stroke();
+  x.beginPath();x.moveTo(sx-19,sy);x.lineTo(sx-8,sy);x.moveTo(sx+8,sy);x.lineTo(sx+19,sy);
+  x.moveTo(sx,sy-19);x.lineTo(sx,sy-8);x.moveTo(sx,sy+8);x.lineTo(sx,sy+19);x.stroke();
+  x.fillStyle=x.strokeStyle;x.beginPath();x.arc(sx,sy,2,0,6.283);x.fill();
+  x.restore();
+}
+function dr(){
+  x.clearRect(0,0,c.width,c.height);if(!pl)return;
+  let cm=st=='S'?(tks[spec]&&tks[spec].al?tks[spec]:pl):pl;
+  // АРТА: камера — арт-обзор либо следование за целью (пределы через CMW/CMH)
+  let cx,cy;
+  if(art&&pl.al){cx=cam.x;cy=cam.y}
+  else{cx=Math.max(0,Math.min(CMW(),cm.x-c.width/2));cy=Math.max(0,Math.min(CMH(),cm.y-c.height/2))}
+  x.save();x.translate(-cx,-cy);x.fillStyle=bgPat||'#2a3325';x.fillRect(0,0,MW,MH);
+  x.strokeStyle='rgba(110,95,70,.22)';x.lineWidth=95;x.beginPath();x.moveTo(260,800);x.lineTo(2140,800);x.stroke();
+  for(let tr of trks){x.save();x.translate(tr.x,tr.y);x.rotate(tr.a);x.fillStyle='rgba(15,18,12,'+Math.min(.28,tr.lf/10)+')';x.fillRect(-2,-tr.w,4,4);x.fillRect(-2,tr.w-4,4,4);x.restore()}
+  x.strokeStyle='#e74c3c';x.lineWidth=6;x.strokeRect(0,0,MW,MH);
+  for(let [b,lb] of [[bs.a,'ВАША БАЗА'],[bs.e,'БАЗА ВРАГА']]){
+    x.beginPath();x.arc(b.x,b.y,BR,0,6.283);x.fillStyle=b.c+'22';x.fill();x.setLineDash([8,6]);x.lineWidth=3;x.strokeStyle=b.c;x.stroke();x.setLineDash([]);
+    if(b.p>0){x.beginPath();x.moveTo(b.x,b.y);x.arc(b.x,b.y,BR,-1.57,-1.57+6.283*(b.p/CT));x.fillStyle=b.c+'55';x.fill()}
+    x.fillStyle='#fff';x.font='bold 12px sans-serif';x.textAlign='center';x.fillText(lb,b.x,b.y-4);if(b.p>0)x.fillText(Math.floor(b.p/CT*100)+'%',b.x,b.y+12);
+  }
+  for(let o of obs){x.fillStyle='rgba(0,0,0,.45)';x.fillRect(o.x+7,o.y+8,o.w,o.h);x.fillStyle='#566573';x.fillRect(o.x,o.y,o.w,o.h);x.strokeStyle='#1c2833';x.lineWidth=2;x.strokeRect(o.x,o.y,o.w,o.h)}
+  for(let o of bnk)drBnk(o);
+  for(let w of wrecks)drWreck(w);
+  for(let t of tks)if(t.al)drTank(t);
+  for(let s of shs){
+    // АРТА: навесной снаряд — высота дуги и тень на земле
+    if(s.arc){
+      let hgt=Math.sin(Math.min(1,s.prog)*3.1416)*120;
+      x.beginPath();x.ellipse(s.x,s.y,7,3,0,0,6.283);x.fillStyle='rgba(0,0,0,.35)';x.fill();
+      x.beginPath();x.arc(s.x,s.y-hgt,6,0,6.283);x.fillStyle='#f39c12';x.fill();
+      continue;
+    }
+    x.beginPath();x.arc(s.x,s.y,s.H?6:4,0,6.283);x.fillStyle=s.H?'#f39c12':'#fff';x.fill();
+  }
+  for(let p of pts){x.fillStyle=p.c;x.beginPath();x.arc(p.x,p.y,p.sz*(p.lf/p.ml),0,6.283);x.fill()}
+  // АРТА: расходящееся красное кольцо взрыва — видно всю зону поражения
+  for(let b of boom){x.beginPath();x.arc(b.x,b.y,b.r,0,6.283);x.strokeStyle='rgba(231,76,60,'+Math.max(0,b.lf/b.ml)*.8+')';x.lineWidth=3+3*(b.lf/b.ml);x.stroke()}
+  // АРТА: у САУ — свой прицел (линия от ствола, круг разброса, кольцо сведения) внутри мировой трансформации
+  if(pl.al&&st=='P'&&pl.cl=='SP'){
+    let ax=ms.x+cx,ay=ms.y+cy,ok=losObs(pl.x,pl.y,ax,ay);
+    x.setLineDash([10,8]);x.strokeStyle=ok?'rgba(245,176,65,.6)':'rgba(231,76,60,.7)';x.lineWidth=2;
+    x.beginPath();x.moveTo(pl.x,pl.y);x.lineTo(ax,ay);x.stroke();x.setLineDash([]);
+    x.beginPath();x.arc(ax,ay,pl.disp,0,6.283);x.strokeStyle=ok?'#f5b041':'#e74c3c';x.lineWidth=2;x.stroke();
+    if(pl.aim>0){x.beginPath();x.arc(ax,ay,pl.disp+8,-1.57,-1.57+6.283*(1-pl.aim/AT));x.strokeStyle='#f5b041';x.stroke()}
+  }
+  if(st=='S'&&tks[spec]&&tks[spec].al){x.strokeStyle='#f5b041';x.lineWidth=2;x.setLineDash([5,4]);x.beginPath();x.arc(tks[spec].x,tks[spec].y,28,0,6.283);x.stroke();x.setLineDash([])}
+  x.restore();
+  let mw=210,mh=140,mx=c.width-mw-16,my=c.height-mh-16,sx=mw/MW,sy=mh/MH;
+  x.fillStyle='rgba(15,18,22,.88)';x.fillRect(mx,my,mw,mh);x.strokeStyle='#f5b041';x.lineWidth=2;x.strokeRect(mx,my,mw,mh);
+  for(let o of obs){x.fillStyle='#5d6d7e';x.fillRect(mx+o.x*sx,my+o.y*sy,o.w*sx,o.h*sy)}
+  for(let o of bnk)if(o.hp>0){x.fillStyle='#7a5c3e';x.fillRect(mx+o.x*sx,my+o.y*sy,Math.max(1.5,o.w*sx),Math.max(1.5,o.h*sy))}
+  for(let b of [bs.a,bs.e]){x.beginPath();x.arc(mx+b.x*sx,my+b.y*sy,BR*sx,0,6.283);x.strokeStyle=b.c;x.lineWidth=1.5;x.stroke()}
+  for(let t of tks)if(t.al){x.beginPath();x.arc(mx+t.x*sx,my+t.y*sy,t.ip?4:3,0,6.283);x.fillStyle=t.ip?'#f5b041':(t.tm=='a'?'#3498db':'#e74c3c');x.fill()}
+  x.strokeStyle='rgba(255,255,255,.45)';x.lineWidth=1;x.strokeRect(mx+cx*sx,my+cy*sy,c.width*sx,c.height*sy);
+  let cw=c.width/2;x.fillStyle='rgba(15,18,22,.85)';x.fillRect(cw-130,16,260,46);
+  x.font='bold 20px sans-serif';x.textAlign='right';x.fillStyle='#5dade2';x.fillText('НАШИ '+sco.a,cw-20,47);
+  x.textAlign='left';x.fillStyle='#ec7063';x.fillText(sco.e+' ВРАГ',cw+20,47);
+  x.textAlign='center';x.fillStyle='#f5b041';x.fillText('—',cw,47);
+  drRoster();
+  let mn=Math.floor(mt/60),sc=Math.floor(mt%60);
+  x.fillStyle='rgba(15,18,22,.85)';x.fillRect(16,16,195,74);x.fillStyle=mt<=15?'#e74c3c':'#f5b041';x.font='bold 24px monospace';x.textAlign='left';
+  x.fillText(mn+':'+(sc<10?'0':'')+sc,26,46);x.fillStyle='#fff';x.font='bold 14px sans-serif';x.fillText('Уничтожено врагов: '+kl,26,72);
+  if(st=='C'){x.fillStyle='rgba(0,0,0,.6)';x.fillRect(0,0,c.width,c.height);x.fillStyle='#f5b041';x.font='bold 62px sans-serif';x.textAlign='center';x.fillText('БОЙ ЧЕРЕЗ '+Math.ceil(pre),c.width/2,c.height/2)}
+  // АРТА: обычное перекрестье — только не у САУ (у неё свой прицел)
+  if(pl.al&&st=='P'&&pl.cl!='SP')drReticle(cx,cy);
+}
+function lp(n){if(st=='M')return;try{let dt=Math.min(.05,(n-lt)/1e3);lt=n;up(dt);dr()}catch(err){console.error('Ошибка игры:',err);let el=document.getElementById('errlbl');if(el){el.textContent='ОШИБКА: '+err.message;el.classList.remove('hid')}}requestAnimationFrame(lp)} // АРТА: цикл живёт даже при ошибке — сбой виден на плашке
+function togglePro(e,el){
+  e.stopPropagation();
+  el.parentElement.classList.toggle('open');
+}
+</script>
+</body>
+</html>
+
